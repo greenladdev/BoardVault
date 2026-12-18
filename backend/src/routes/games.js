@@ -50,40 +50,4 @@ router.delete('/:id', async (req, res) => {
   res.status(204).end();
 });
 
-// GET /api/games/pick — random game picker
-router.get('/pick', async (req, res) => {
-  const { players, maxPlaytime, maxComplexity } = req.query;
-
-  let query = 'SELECT * FROM games WHERE 1=1';
-  const params = [];
-
-  if (players) {
-    const p = parseInt(players, 10);
-    if (!isNaN(p)) {
-      query += ` AND min_players <= $${params.length + 1} AND max_players >= $${params.length + 2}`;
-      params.push(p, p);
-    }
-  }
-  if (maxPlaytime) {
-    const t = parseInt(maxPlaytime, 10);
-    if (!isNaN(t)) {
-      query += ` AND (min_playtime <= $${params.length + 1} OR min_playtime IS NULL)`;
-      params.push(t);
-    }
-  }
-  if (maxComplexity) {
-    const c = parseFloat(maxComplexity);
-    if (!isNaN(c)) {
-      query += ` AND (complexity <= $${params.length + 1} OR complexity IS NULL)`;
-      params.push(c);
-    }
-  }
-
-  const { rows } = await db.query(query, params);
-  if (!rows.length) return res.json(null);
-
-  const picked = rows[Math.floor(Math.random() * rows.length)];
-  res.json(picked);
-});
-
 export default router;

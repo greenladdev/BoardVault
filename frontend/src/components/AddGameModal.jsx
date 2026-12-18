@@ -1,113 +1,93 @@
-import { useState, useRef, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api/client';
+import { parseAddInput } from '../lib/games';
+import Dialog from './Dialog';
+import BGGConnectForm from './BGGConnectForm';
 import './AddGameModal.css';
 
-// Extract BGG objectid from a URL like https://boardgamegeek.com/boardgame/266192/wingspan
-// or accept a plain number
-function parseBggInput(raw) {
-  const trimmed = raw.trim();
-  const urlMatch = trimmed.match(/boardgamegeek\.com\/(?:boardgame|thing)\/(\d+)/);
-  if (urlMatch) return urlMatch[1];
-  if (/^\d+$/.test(trimmed)) return trimmed;
-  return null;
+const needsLogin = (err) => /authentication/i.test(err.message);
+const notFound = (err) => /not found|\b404\b/i.test(err.message);
+
+/** Look up one game by BGG ID, giving an empty list when there is no such game. */
+async function lookUpId(id) {
+  try {
+    return [await api.bgg.details(id)];
+  } catch (err) {
+    if (notFound(err)) return [];
+    throw err;
+  }
 }
 
-export default function AddGameModal({ onAdd, onClose }) {
-  const [mode, setMode] = useState('url'); // 'url' | 'search'
+async function lookUp(input, connected) {
+  if (input.kind === 'link') return lookUpId(input.id);
+  if (input.kind === 'title') return api.bgg.search(input.text);
+
+  // A number may be a BGG ID or a title such as "1830".
+  const [byId, byTitle] = await Promise.allSettled([
+    lookUpId(input.id),
+    connected ? api.bgg.search(input.text) : Promise.resolve([]),
+  ]);
+  const found = [byId, byTitle].flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+  if (!found.length) {
+    const failed = [byId, byTitle].find((r) => r.status === 'rejected');
+    if (failed) throw failed.reason;
+  }
+  return found.filter((g, i) => found.findIndex((x) => x.bggId === g.bggId) === i);
+}
+
+export default function AddGameModal({ ownedIds, onAdd, onClose }) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
+  const [connected, setConnected] = useState(null); // null while unknown
+  const [results, setResults] = useState(null); // null before a lookup
+  const [askLogin, setAskLogin] = useState(false);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState(null);
   const [error, setError] = useState('');
-  const [preview, setPreview] = useState(null);  // for URL mode: fetched details before adding
-  const inputRef = useRef(null);
+  const latest = useRef(0);
 
   useEffect(() => {
-    inputRef.current?.focus();
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    api.bgg.status().then((s) => setConnected(s.authenticated)).catch(() => {});
+  }, []);
 
-  useEffect(() => {
+  async function run(isConnected) {
+    const input = parseAddInput(query);
+    if (!input.text) return;
+    const request = ++latest.current;
     setError('');
-    setResults([]);
-    setPreview(null);
-    setQuery('');
-    inputRef.current?.focus();
-  }, [mode]);
-
-  // ── URL / ID mode ──────────────────────────────────────────────────────────
-
-  async function handleUrlSubmit(e) {
-    e.preventDefault();
-    const id = parseBggInput(query);
-    if (!id) {
-      setError('Enter a BGG game ID (e.g. 266192) or a full BGG URL.');
+    setResults(null);
+    setAskLogin(false);
+    if (input.kind === 'badLink') {
+      setError('That isn’t a link to a game on BoardGameGeek. Open the game’s page there and copy its address.');
       return;
     }
-    setError('');
-    setSearching(true);
-    setPreview(null);
-    try {
-      const details = await api.bgg.details(id);
-      setPreview({ ...details, resolvedId: id });
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setSearching(false);
+    if (input.kind === 'title' && isConnected === false) {
+      setAskLogin(true);
+      return;
     }
-  }
-
-  async function handleAddPreview() {
-    if (!preview) return;
-    setAdding(preview.resolvedId);
-    setError('');
-    try {
-      const game = await api.games.add(preview.resolvedId);
-      onAdd(game);
-      onClose();
-    } catch (err) {
-      setError(err.message);
-      setAdding(null);
-    }
-  }
-
-  // ── Search mode ────────────────────────────────────────────────────────────
-
-  async function handleSearch(e) {
-    e.preventDefault();
-    if (!query.trim()) return;
-    setError('');
     setSearching(true);
-    setResults([]);
     try {
-      const data = await api.bgg.search(query.trim());
-      setResults(data);
-      if (data.length === 0) setError('No games found. Try a different title.');
+      const found = await lookUp(input, isConnected);
+      if (request !== latest.current) return;
+      setResults(found);
+      if (!found.length && input.kind === 'number' && !isConnected) setAskLogin(true);
     } catch (err) {
-      // If search fails due to auth, nudge them to URL mode
-      const isAuthError = err.message.toLowerCase().includes('authentication');
-      if (isAuthError) {
-        setError(
-          'BGG search requires account login. Use the "BGG URL / ID" tab instead — ' +
-          'paste the game\'s BGG URL or ID and it will work without login.'
-        );
+      if (request !== latest.current) return;
+      if (needsLogin(err)) {
+        setConnected(false);
+        setAskLogin(true);
       } else {
         setError(err.message);
       }
     } finally {
-      setSearching(false);
+      if (request === latest.current) setSearching(false);
     }
   }
 
-  async function handleAdd(bggId) {
-    setAdding(bggId);
+  async function add(bggId) {
     setError('');
+    setAdding(bggId);
     try {
-      const game = await api.games.add(bggId);
-      onAdd(game);
-      onClose();
+      await onAdd(bggId);
     } catch (err) {
       setError(err.message);
       setAdding(null);
@@ -115,123 +95,63 @@ export default function AddGameModal({ onAdd, onClose }) {
   }
 
   return (
-    <div className="modal-overlay" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal">
-        <div className="modal-header">
-          <h2>Add a Game</h2>
-          <button className="modal-close" onClick={onClose} aria-label="Close">✕</button>
+    <Dialog labelledBy="add-title" className="add-dialog" onClose={onClose}>
+      <div className="add-body">
+        <h2 id="add-title">Add a game</h2>
+        <form className="add-form" onSubmit={(e) => { e.preventDefault(); run(connected); }}>
+          <label htmlFor="add-query">Title or BoardGameGeek link</label>
+          <div className="add-row">
+            <input id="add-query" autoComplete="off" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} />
+            <button type="submit" className="btn btn-solid" disabled={searching || !query.trim()}>Search</button>
+          </div>
+        </form>
+
+        <div aria-live="polite">
+          {searching && <p className="add-note">Searching BoardGameGeek…</p>}
+          {error && <p className="form-error">{error}</p>}
+          {results?.length === 0 && (
+            <p className="add-note">No games found. Check the spelling, or paste the game’s BoardGameGeek link.</p>
+          )}
+          {results?.length > 0 && (
+            <>
+              <ul className="add-results">
+                {results.map((g) => (
+                  <li key={g.bggId}>
+                    {g.thumbnail && <img src={g.thumbnail} alt="" />}
+                    <span className="add-result-title">
+                      {g.title}
+                      {g.yearPublished > 0 && <small>{g.yearPublished}</small>}
+                    </span>
+                    {ownedIds.has(String(g.bggId)) ? (
+                      <small>In your collection</small>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-solid"
+                        aria-label={`Add ${g.title}`}
+                        disabled={adding != null}
+                        onClick={() => add(g.bggId)}
+                      >
+                        {adding === g.bggId ? 'Adding…' : 'Add'}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {connected === false && (
+                <p className="add-note">
+                  You’re not logged in to BoardGameGeek, so rating and complexity will be missing.
+                </p>
+              )}
+            </>
+          )}
         </div>
 
-        <div className="modal-tabs">
-          <button
-            className={`modal-tab ${mode === 'url' ? 'active' : ''}`}
-            onClick={() => setMode('url')}
-          >
-            BGG URL / ID
-          </button>
-          <button
-            className={`modal-tab ${mode === 'search' ? 'active' : ''}`}
-            onClick={() => setMode('search')}
-          >
-            Search by title
-          </button>
-        </div>
-
-        {mode === 'url' ? (
-          <>
-            <form onSubmit={handleUrlSubmit} className="search-form">
-              <input
-                ref={inputRef}
-                type="text"
-                placeholder="https://boardgamegeek.com/boardgame/266192/… or just 266192"
-                value={query}
-                onChange={(e) => { setQuery(e.target.value); setPreview(null); setError(''); }}
-                className="search-input"
-              />
-              <button type="submit" className="btn-primary" disabled={searching}>
-                {searching ? 'Looking up…' : 'Look up'}
-              </button>
-            </form>
-            <p className="modal-hint">
-              Find a game on <a href="https://boardgamegeek.com" target="_blank" rel="noreferrer">boardgamegeek.com</a>, copy the URL, and paste it here.
-            </p>
-          </>
-        ) : (
-          <form onSubmit={handleSearch} className="search-form">
-            <input
-              ref={inputRef}
-              type="text"
-              placeholder="Search BoardGameGeek…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="search-input"
-            />
-            <button type="submit" className="btn-primary" disabled={searching}>
-              {searching ? 'Searching…' : 'Search'}
-            </button>
-          </form>
-        )}
-
-        {error && <p className="modal-error">{error}</p>}
-
-        {/* URL mode: preview card before adding */}
-        {preview && (
-          <div className="preview-card">
-            {preview.thumbnail && (
-              <img src={preview.thumbnail} alt={preview.title} className="preview-thumb" />
-            )}
-            <div className="preview-info">
-              <div className="preview-title">{preview.title}</div>
-              {preview.yearPublished && <div className="preview-year">{preview.yearPublished}</div>}
-              <div className="preview-meta">
-                {preview.minPlayers != null && (
-                  <span>👥 {preview.minPlayers}–{preview.maxPlayers}</span>
-                )}
-                {preview.minPlaytime != null && (
-                  <span>⏱ {preview.minPlaytime}–{preview.maxPlaytime} min</span>
-                )}
-              </div>
-            </div>
-            <button
-              className="btn-primary"
-              onClick={handleAddPreview}
-              disabled={!!adding}
-            >
-              {adding ? 'Adding…' : 'Add to vault'}
-            </button>
-          </div>
-        )}
-
-        {/* Search mode: results list */}
-        {results.length > 0 && (
-          <ul className="bgg-results">
-            {results.map((r) => (
-              <li key={r.bggId} className="bgg-result-item">
-                <div className="bgg-result-info">
-                  <span className="bgg-result-title">{r.title}</span>
-                  {r.yearPublished && (
-                    <span className="bgg-result-year">{r.yearPublished}</span>
-                  )}
-                </div>
-                <button
-                  className="btn-primary btn-sm"
-                  onClick={() => handleAdd(r.bggId)}
-                  disabled={adding === r.bggId}
-                >
-                  {adding === r.bggId ? 'Adding…' : 'Add'}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {searching && (
-          <div className="modal-loading">
-            <div className="spinner" />
-            <span>{mode === 'url' ? 'Fetching game details…' : 'Searching BoardGameGeek…'}</span>
-          </div>
-        )}
+        {askLogin && <BGGConnectForm onConnected={() => { setConnected(true); run(true); }} />}
       </div>
-    </div>
+      <div className="dialog-actions">
+        <button type="button" className="btn btn-outline" onClick={onClose}>Close</button>
+      </div>
+    </Dialog>
   );
 }

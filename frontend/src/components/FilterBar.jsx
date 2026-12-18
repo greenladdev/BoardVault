@@ -1,118 +1,82 @@
+import { useState } from 'react';
 import './FilterBar.css';
 
-const PLAYTIME_OPTIONS = [
-  { label: 'Any', value: '' },
-  { label: '≤ 30 min', value: '30' },
-  { label: '≤ 60 min', value: '60' },
-  { label: '≤ 90 min', value: '90' },
-  { label: '≤ 120 min', value: '120' },
-  { label: '≤ 180 min', value: '180' },
-];
+const PLAYERS = [['', 'Any'], ['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5'], ['6', '6+']];
 
-const COMPLEXITY_OPTIONS = [
-  { label: 'Any', value: '' },
-  { label: 'Light (≤ 2)', value: '2' },
-  { label: 'Medium (≤ 3)', value: '3' },
-  { label: 'Medium-Heavy (≤ 4)', value: '4' },
-  { label: 'Heavy (≤ 5)', value: '5' },
-];
-
-export default function FilterBar({ filters, onChange, allCategories }) {
-  function set(key, value) {
-    onChange({ ...filters, [key]: value });
-  }
-
-  function toggleCategory(cat) {
-    const cats = filters.categories ?? [];
-    const next = cats.includes(cat) ? cats.filter((c) => c !== cat) : [...cats, cat];
-    set('categories', next);
-  }
-
-  function clear() {
-    onChange({ search: '', players: '', maxPlaytime: '', maxComplexity: '', categories: [] });
-  }
-
-  const hasFilters =
-    filters.search ||
-    filters.players ||
-    filters.maxPlaytime ||
-    filters.maxComplexity ||
-    (filters.categories?.length ?? 0) > 0;
+export default function FilterBar({ filters, onChange, categories, inert }) {
+  const [open, setOpen] = useState(false);
+  const set = (key) => (e) => onChange({ ...filters, [key]: e.target.value });
+  const active = [filters.time, filters.weight, filters.category].filter(Boolean).length;
 
   return (
-    <aside className="filter-bar">
-      <div className="filter-section">
-        <label className="filter-label">Search</label>
-        <input
-          type="text"
-          className="filter-input"
-          placeholder="Title…"
-          value={filters.search ?? ''}
-          onChange={(e) => set('search', e.target.value)}
-        />
-      </div>
+    <form
+      className={`filter-bar ${open ? 'open' : ''}`}
+      onSubmit={(e) => e.preventDefault()}
+      inert={inert ? '' : undefined}
+    >
+      <label className="filter filter-search">
+        Find a game
+        <input type="search" placeholder="Title" autoComplete="off" value={filters.search} onChange={set('search')} />
+      </label>
 
-      <div className="filter-section">
-        <label className="filter-label">Players</label>
-        <input
-          type="number"
-          className="filter-input"
-          placeholder="e.g. 4"
-          min="1"
-          max="20"
-          value={filters.players ?? ''}
-          onChange={(e) => set('players', e.target.value)}
-        />
-      </div>
+      <button
+        type="button"
+        className="btn btn-outline filter-toggle"
+        aria-expanded={open}
+        aria-controls="more-filters"
+        onClick={() => setOpen((o) => !o)}
+      >
+        Filters{active > 0 && ` (${active})`}
+      </button>
 
-      <div className="filter-section">
-        <label className="filter-label">Play Time</label>
-        <select
-          className="filter-input"
-          value={filters.maxPlaytime ?? ''}
-          onChange={(e) => set('maxPlaytime', e.target.value)}
-        >
-          {PLAYTIME_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
+      <fieldset className="filter filter-players">
+        <legend>Players</legend>
+        <div className="seats">
+          {PLAYERS.map(([value, label]) => (
+            <label key={value}>
+              <input
+                type="radio"
+                name="players"
+                value={value}
+                checked={filters.players === value}
+                onChange={set('players')}
+              />
+              {label}
+            </label>
           ))}
-        </select>
-      </div>
-
-      <div className="filter-section">
-        <label className="filter-label">Complexity</label>
-        <select
-          className="filter-input"
-          value={filters.maxComplexity ?? ''}
-          onChange={(e) => set('maxComplexity', e.target.value)}
-        >
-          {COMPLEXITY_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
-      </div>
-
-      {allCategories.length > 0 && (
-        <div className="filter-section">
-          <label className="filter-label">Category</label>
-          <div className="category-chips">
-            {allCategories.map((cat) => (
-              <button
-                key={cat}
-                className={`chip ${(filters.categories ?? []).includes(cat) ? 'chip-active' : ''}`}
-                onClick={() => toggleCategory(cat)}
-              >
-                {cat}
-              </button>
-            ))}
-          </div>
         </div>
-      )}
+      </fieldset>
 
-      {hasFilters && (
-        <button className="clear-btn" onClick={clear}>
-          Clear filters
-        </button>
-      )}
-    </aside>
+      <div className="filter-more" id="more-filters">
+        <label className="filter">
+          Time
+          <select value={filters.time} onChange={set('time')}>
+            <option value="">Any length</option>
+            <option value="30">Up to 30 min</option>
+            <option value="60">Up to 1 hour</option>
+            <option value="90">Up to 1½ hours</option>
+            <option value="120">Up to 2 hours</option>
+            <option value="180">Up to 3 hours</option>
+          </select>
+        </label>
+        <label className="filter">
+          Complexity
+          <select value={filters.weight} onChange={set('weight')}>
+            <option value="">Any</option>
+            <option value="2">Light</option>
+            <option value="3">Up to medium</option>
+          </select>
+        </label>
+        <label className="filter">
+          Category
+          <select value={filters.category} onChange={set('category')}>
+            <option value="">All categories</option>
+            {categories.map((c) => (
+              <option key={c.name} value={c.name}>{c.name} ({c.count})</option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </form>
   );
 }
