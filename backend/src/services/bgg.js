@@ -137,9 +137,9 @@ export async function getBGGDetails(bggId) {
   let complexity = null;
   if (isAuthenticated()) {
     try {
-      const statsData = await fetchStatsFromXml(bggId);
-      bggRating = statsData.bggRating;
-      complexity = statsData.complexity;
+      const stats = (await getBGGStats([bggId])).get(String(bggId));
+      bggRating = stats?.bggRating ?? null;
+      complexity = stats?.complexity ?? null;
     } catch {}
   }
 
@@ -161,14 +161,35 @@ export async function getBGGDetails(bggId) {
   };
 }
 
-async function fetchStatsFromXml(bggId) {
-  const url = `${BGG_XML_BASE}/thing?id=${bggId}&stats=1`;
-  const xml = await fetchXml(url);
-  const data = parser.parse(xml);
-  const item = Array.isArray(data.items?.item) ? data.items.item[0] : data.items?.item;
-  const ratings = item?.statistics?.ratings;
-  return {
-    bggRating: toFloat(ratings?.average?.['@_value']),
-    complexity: toFloat(ratings?.averageweight?.['@_value']),
-  };
+// ─── Complexity and ratings via BGG XML API v2 (requires auth) ───────────────
+
+const STATS_BATCH = 20; // BGG's limit for one request
+
+// BGG reports 0 when nobody has voted.
+const positive = (val) => {
+  const n = toFloat(val);
+  return n > 0 ? n : null;
+};
+
+/** Stats for many games, as a Map of BGG ID to { bggRating, complexity }. Games BGG doesn't return are left out. */
+export async function getBGGStats(bggIds) {
+  if (!isAuthenticated()) throw loginRequired();
+
+  const stats = new Map();
+  for (let i = 0; i < bggIds.length; i += STATS_BATCH) {
+    const ids = bggIds.slice(i, i + STATS_BATCH).join(',');
+    const xml = await fetchXml(`${BGG_XML_BASE}/thing?id=${ids}&stats=1`);
+    const data = await read((async () => parser.parse(xml))());
+    if (data.items === undefined) {
+      throw new BggError('BoardGameGeek sent a response that couldn’t be read. Try again later.');
+    }
+    for (const item of data.items.item ?? []) {
+      const ratings = item.statistics?.ratings;
+      stats.set(String(item['@_id']), {
+        bggRating: positive(ratings?.average?.['@_value']),
+        complexity: positive(ratings?.averageweight?.['@_value']),
+      });
+    }
+  }
+  return stats;
 }

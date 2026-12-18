@@ -5,7 +5,6 @@ import Dialog from './Dialog';
 import BGGConnectForm from './BGGConnectForm';
 import './AddGameModal.css';
 
-
 /** Look up one game by BGG ID, giving an empty list when there is no such game. */
 async function lookUpId(id) {
   try {
@@ -146,7 +145,13 @@ export default function AddGameModal({ ownedIds, onAdd, onClose }) {
           )}
         </div>
 
-        {askLogin && <BGGConnectForm onConnected={() => { setConnected(true); run(true, true); }} />}
+        {askLogin && (
+          <BGGConnectForm
+            intro="Log in to BoardGameGeek to search by title. Pasting a game’s link works without it."
+            submitLabel="Log in and search"
+            onConnected={() => { setConnected(true); run(true, true); }}
+          />
+        )}
       </div>
       <div className="dialog-actions">
         <button type="button" className="btn btn-outline" onClick={onClose}>Close</button>

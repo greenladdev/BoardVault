@@ -35,6 +35,7 @@ export const api = {
   games: {
     list: () => request('/games'),
     add: (bggId) => request('/games', { method: 'POST', body: JSON.stringify({ bggId }) }),
+    refresh: () => request('/games/refresh', { method: 'POST' }),
     delete: (id) => request(`/games/${id}`, { method: 'DELETE' }),
   },
   bgg: {

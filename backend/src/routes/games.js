@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import db from '../db.js';
-import { getBGGDetails } from '../services/bgg.js';
+import { getBGGDetails, getBGGStats } from '../services/bgg.js';
 import { asyncHandler, HttpError, parseId } from '../lib/errors.js';
 
 const router = Router();
@@ -43,6 +43,28 @@ router.post('/', asyncHandler(async (req, res) => {
     if (err.code === UNIQUE_VIOLATION) throw alreadyAdded();
     throw err;
   }
+}));
+
+// POST /api/games/refresh — update complexity and rating from BGG for every game
+router.post('/refresh', asyncHandler(async (_req, res) => {
+  const { rows: games } = await db.query("SELECT bgg_id FROM games WHERE bgg_id ~ '^[0-9]+$' ORDER BY id");
+  const stats = await getBGGStats(games.map((g) => g.bgg_id));
+  const found = [...stats].filter(([, s]) => s.bggRating != null || s.complexity != null);
+
+  // One statement, so either every game is updated or none. Values BGG doesn't have are kept as they are.
+  const { rows } = await db.query(`
+    UPDATE games g
+    SET complexity = COALESCE(s.complexity, g.complexity),
+        bgg_rating = COALESCE(s.bgg_rating, g.bgg_rating)
+    FROM unnest($1::text[], $2::float8[], $3::float8[]) AS s(bgg_id, complexity, bgg_rating)
+    WHERE g.bgg_id = s.bgg_id
+    RETURNING g.id, g.complexity, g.bgg_rating
+  `, [
+    found.map(([id]) => id),
+    found.map(([, s]) => s.complexity),
+    found.map(([, s]) => s.bggRating),
+  ]);
+  res.json({ total: games.length, games: rows });
 }));
 
 // DELETE /api/games/:id
