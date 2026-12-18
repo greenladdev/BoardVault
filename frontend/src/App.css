@@ -36,8 +36,10 @@
   grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
   gap: 40px 28px;
   align-items: start;
-  padding-bottom: 64px;
 }
+
+.app-footer { padding-block: 40px; }
+.app-footer .btn-link { color: var(--text-muted); }
 
 .message { max-width: 520px; padding-block: 56px 80px; }
 .message h2 { font-size: 1.625rem; line-height: 1.15; }
@@ -67,6 +69,6 @@
     --art-height: 160px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 32px 20px;
-    padding-bottom: 110px;
   }
+  .app-footer { padding-block: 32px 90px; }
 }

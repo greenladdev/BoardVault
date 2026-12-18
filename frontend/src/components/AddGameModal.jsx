@@ -5,15 +5,13 @@ import Dialog from './Dialog';
 import BGGConnectForm from './BGGConnectForm';
 import './AddGameModal.css';
 
-const needsLogin = (err) => /authentication/i.test(err.message);
-const notFound = (err) => /not found|\b404\b/i.test(err.message);
 
 /** Look up one game by BGG ID, giving an empty list when there is no such game. */
 async function lookUpId(id) {
   try {
     return [await api.bgg.details(id)];
   } catch (err) {
-    if (notFound(err)) return [];
+    if (err.status === 404) return [];
     throw err;
   }
 }
@@ -49,7 +47,7 @@ export default function AddGameModal({ ownedIds, onAdd, onClose }) {
     api.bgg.status().then((s) => setConnected(s.authenticated)).catch(() => {});
   }, []);
 
-  async function run(isConnected) {
+  async function run(isConnected, justLoggedIn = false) {
     const input = parseAddInput(query);
     if (!input.text) return;
     const request = ++latest.current;
@@ -72,9 +70,10 @@ export default function AddGameModal({ ownedIds, onAdd, onClose }) {
       if (!found.length && input.kind === 'number' && !isConnected) setAskLogin(true);
     } catch (err) {
       if (request !== latest.current) return;
-      if (needsLogin(err)) {
+      if (err.code === 'BGG_LOGIN_REQUIRED') {
         setConnected(false);
-        setAskLogin(true);
+        if (justLoggedIn) setError('BoardGameGeek accepted your login but refused the search. Paste the game’s link instead.');
+        else setAskLogin(true);
       } else {
         setError(err.message);
       }
@@ -147,7 +146,7 @@ export default function AddGameModal({ ownedIds, onAdd, onClose }) {
           )}
         </div>
 
-        {askLogin && <BGGConnectForm onConnected={() => { setConnected(true); run(true); }} />}
+        {askLogin && <BGGConnectForm onConnected={() => { setConnected(true); run(true, true); }} />}
       </div>
       <div className="dialog-actions">
         <button type="button" className="btn btn-outline" onClick={onClose}>Close</button>

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { searchBGG, getBGGDetails } from '../services/bgg.js';
-import { loginBGG, isAuthenticated, clearToken } from '../services/bggAuth.js';
+import { loginBGG, isAuthenticated, clearSession } from '../services/bggAuth.js';
+import { asyncHandler, HttpError, parseId } from '../lib/errors.js';
 
 const router = Router();
 
@@ -10,45 +11,31 @@ router.get('/status', (_req, res) => {
 });
 
 // POST /api/bgg/auth — login with BGG credentials
-router.post('/auth', async (req, res) => {
+router.post('/auth', asyncHandler(async (req, res) => {
   const { username, password } = req.body ?? {};
-  if (!username || !password)
-    return res.status(400).json({ error: 'username and password are required' });
-  try {
-    const { token, debug } = await loginBGG(username, password);
-    res.json({ ok: true, authenticated: true, debug });
-  } catch (err) {
-    console.error('BGG auth error:', err.message);
-    res.status(401).json({ error: err.message, debug: err.debug });
+  if (typeof username !== 'string' || typeof password !== 'string' || !username || !password) {
+    throw new HttpError(400, 'username and password are required');
   }
-});
+  await loginBGG(username, password);
+  res.json({ authenticated: true });
+}));
 
 // DELETE /api/bgg/auth — logout
 router.delete('/auth', (_req, res) => {
-  clearToken();
-  res.json({ ok: true });
+  clearSession();
+  res.json({ authenticated: false });
 });
 
-router.get('/search', async (req, res) => {
-  const { q } = req.query;
-  if (!q?.trim()) return res.status(400).json({ error: 'Query is required' });
-  try {
-    const results = await searchBGG(q.trim());
-    res.json(results);
-  } catch (err) {
-    console.error('BGG search error:', err.message);
-    res.status(502).json({ error: err.message });
-  }
-});
+// GET /api/bgg/search?q=
+router.get('/search', asyncHandler(async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!q) throw new HttpError(400, 'Query is required');
+  res.json(await searchBGG(q));
+}));
 
-router.get('/details/:id', async (req, res) => {
-  try {
-    const details = await getBGGDetails(req.params.id);
-    res.json(details);
-  } catch (err) {
-    console.error('BGG details error:', err.message);
-    res.status(502).json({ error: err.message });
-  }
-});
+// GET /api/bgg/details/:id
+router.get('/details/:id', asyncHandler(async (req, res) => {
+  res.json(await getBGGDetails(parseId(req.params.id, 'BGG ID')));
+}));
 
 export default router;
