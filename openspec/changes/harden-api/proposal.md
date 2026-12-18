@@ -48,7 +48,7 @@ None. There are no existing specs.
 ## Impact
 
 - **Backend**: `index.js`, `db.js`, `routes/games.js`, `routes/bgg.js`, `services/bggAuth.js`, plus new code for owner login and sessions.
-- **Frontend**: `App.jsx`, `api/client.js`, `BGGAuthBanner`, plus a new login component.
+- **Frontend**: `App.jsx`, `api/client.js`, `AddGameModal`, `BGGConnectForm`, a new `LoginScreen`, and a new `Collection` holding what was in `App.jsx`.
 - **API**: Any script that calls the API directly will need to log in first. The health check stays open so Railway deploys keep working.
 - **Deployment**: The new password variable must be set in Railway *before* this is deployed, or the new version will not start.
 - **Database**: No change to the `games` table. Whether sessions need storage is a design decision.

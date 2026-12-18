@@ -50,7 +50,7 @@ Alternatives considered:
 ### 4. Identify session errors by code, not status
 Session failures return 401 with `code: "SESSION_REQUIRED"`. `api/client.js` reacts only to that code. BGG login failures move from 401 to 400 (credentials rejected) or 502 (BGG unavailable).
 
-`AddGameModal` detects a BGG login problem by looking for "authentication" in the message. The BGG message keeps that word and the session message avoids it.
+A missing or expired BGG login returns 502 with `code: "BGG_LOGIN_REQUIRED"`, which `AddGameModal` uses to ask for the BGG login.
 
 ### 5. Global limit on failed logins
 An in-memory fixed window counts failures across all clients: 10 per 15 minutes. Counting per IP address would depend on trusting Railway's proxy headers correctly, and getting that wrong would let an attacker bypass the limit.
@@ -69,7 +69,7 @@ Network failures from `fetch` are converted to `BggError` in the services. In th
 Upgrading to Express 5 would handle rejected promises natively, but its routing changes (including the `*` route) are unrelated risk for this change.
 
 ### 7. Frontend session state in `App.jsx`
-`App.jsx` checks the session first, then loads games and BGG status once access is confirmed. `api/client.js` exposes a callback for expired sessions. A new `LoginScreen` component follows the existing `.jsx` and `.css` pairing. Logging out or losing the session clears the loaded games and closes any open modal.
+`App.jsx` checks the session first and renders `Collection.jsx`, which loads the games, only once access is confirmed. `api/client.js` exposes a callback for expired sessions. A new `LoginScreen` component follows the existing `.jsx` and `.css` pairing. Logging out or losing the session clears the loaded games and closes any open modal.
 
 ## Risks / Trade-offs
 

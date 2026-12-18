@@ -6,7 +6,8 @@ context: |
   Product: BoardVault, a personal, single-user board game collection tracker.
   Users add games from BoardGameGeek (BGG), browse and filter the collection,
   and have the app pick a random game from those showing.
-  There are no user accounts, and the API has no authentication of its own.
+  There are no user accounts. One owner password (APP_PASSWORD) protects every
+  /api route except health and session.
 
   Stack:
   - JavaScript (ES modules) throughout; no TypeScript
@@ -21,7 +22,7 @@ context: |
     servers: Vite on 5173 (proxies /api) and Express on 3001
   - Deployed to Railway (railway.toml); in production Express serves
     frontend/dist from the same origin. Health check: GET /api/health
-  - Env vars: DATABASE_URL, PORT, NODE_ENV, CORS_ORIGIN, and optional
+  - Env vars: APP_PASSWORD (required in production), DATABASE_URL, PORT, NODE_ENV, CORS_ORIGIN, and optional
     BGG_USERNAME / BGG_PASSWORD for BGG auto-login at startup
 
   Backend conventions:
@@ -33,11 +34,13 @@ context: |
   - One table, games; categories and mechanics are JSONB arrays
   - Game rows from the API use snake_case; BGG search/details results use
     camelCase
-  - Errors are returned as { error: message }; BGG failures use status 502
-  - Express 4 does not catch rejected async handlers, so handle errors explicitly
+  - Errors are returned as { error: message, code? }; throw HttpError or BggError
+    from src/lib/errors.js. BGG failures use 502, or 400 for rejected BGG logins
+  - Express 4 does not catch rejected async handlers, so wrap them in asyncHandler
 
   Frontend conventions:
-  - Function components with hooks; state lives in App.jsx, with no router or
+  - Function components with hooks; session state lives in App.jsx and
+    collection state in Collection.jsx, with no router or
     state library
   - Components in src/components/, with a matching .css file where they need styles
   - Filter, sort, format and pick rules are plain functions in src/lib/games.js
