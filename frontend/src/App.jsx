@@ -5,6 +5,8 @@ import GameCard from './components/GameCard';
 import AddGameModal from './components/AddGameModal';
 import GameNightPicker from './components/GameNightPicker';
 import BGGAuthBanner from './components/BGGAuthBanner';
+import logo from './assets/logo.svg';
+import logoMark from './assets/logo-mark.svg';
 import './App.css';
 
 const EMPTY_FILTERS = {
@@ -85,10 +87,10 @@ export default function App() {
     <div className="app">
       <header className="app-header">
         <div className="header-inner">
-          <div className="logo">
-            <span className="logo-icon">🎲</span>
-            <span className="logo-text">BoardVault</span>
-          </div>
+          <picture className="logo">
+            <source media="(max-width: 768px)" srcSet={logoMark} width="44" height="44" />
+            <img src={logo} alt="BoardVault" width="190" height="44" />
+          </picture>
           <nav className="app-nav">
             <button
               className={`nav-btn ${view === 'collection' ? 'active' : ''}`}
