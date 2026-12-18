@@ -15,5 +15,5 @@
 
 ## 3. Release
 
-- [ ] 3.1 Deploy to production, with the owner's approval
+- [x] 3.1 Deploy to production, with the owner's approval
 - [ ] 3.2 Ask the owner to run the update with their real BGG login, then confirm that sorting by "Highest rated" and "Lightest" works
