@@ -23,7 +23,8 @@
 - [x] 3.3 Remove `debug` from the `/api/bgg/auth` route, `api/client.js` and `BGGConnectForm.jsx`
 - [x] 3.4 Verify with wrong BGG credentials: the response is 400, and neither the response nor the log contains cookie values or a BGG response body
 - [x] 3.5 Verify with the BGG login URL temporarily pointed at an unreachable address: the response is 502; restore the URL afterward
-- [ ] 3.6 Ask the owner to connect their real BGG account, then confirm that search works and the log is clean
+- [x] 3.6 Ask the owner to connect their real BGG account and confirm that search works
+- [ ] 3.7 Confirm that the production log from that login contains no cookie values
 
 ## 4. Owner access: backend
 
@@ -51,4 +52,4 @@
 - [x] 6.1 Run `npm run build`, serve the built app from Express, and recheck login, browsing, adding, deleting and the picker
 - [x] 6.2 Verify a game added while BGG is disconnected is saved with null rating and complexity and displays correctly
 - [x] 6.3 Update `openspec/config.yaml`, which currently says the API has no authentication, and add `APP_PASSWORD` to its environment variables
-- [ ] 6.4 Give the owner the deployment steps from the design, starting with setting `APP_PASSWORD` in Railway
+- [x] 6.4 Give the owner the deployment steps from the design, starting with setting `APP_PASSWORD` in Railway

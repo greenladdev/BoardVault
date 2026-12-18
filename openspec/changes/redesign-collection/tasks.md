@@ -33,5 +33,6 @@
 - [x] 5.2 Check keyboard-only use, focus return after closing dialogs, and text contrast
 - [x] 5.3 Remove unused styles and components, then run `npm run build`
 - [x] 5.4 Run the built app against a local test database, never the configured `DATABASE_URL` without the owner's approval, and recheck adding, removing and picking
-- [ ] 5.5 Ask the owner to try it on their phone and with their real BGG login
+- [x] 5.5 Ask the owner to try it with their real BGG login
+- [ ] 5.6 Ask the owner to try it on their phone
 - [x] 5.6 Update `openspec/config.yaml`: picker description, visual conventions and the `node --test` checks

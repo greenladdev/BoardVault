@@ -14,16 +14,17 @@ context: |
   - frontend/: React 18 + Vite 5, plain CSS
   - backend/: Node.js + Express 4, PostgreSQL via pg
   - Separate npm packages with a root package.json for shared scripts
-  - `npm test --prefix frontend` runs the filter, sort and pick rules with Node's
-    built-in test runner. There is no other test framework, linter or CI
+  - `npm test --prefix frontend` covers the filter, sort and pick rules;
+    `npm test --prefix backend` covers sessions, the login limit and ID checks.
+    Both use Node's built-in test runner. There is no other test framework, linter or CI
 
   Running and deploying:
   - `npm run install:all`, then `npm run dev` from the repo root starts both
     servers: Vite on 5173 (proxies /api) and Express on 3001
   - Deployed to Railway (railway.toml); in production Express serves
     frontend/dist from the same origin. Health check: GET /api/health
-  - Env vars: APP_PASSWORD (required in production), DATABASE_URL, PORT, NODE_ENV, CORS_ORIGIN, and optional
-    BGG_USERNAME / BGG_PASSWORD for BGG auto-login at startup
+  - Env vars: APP_PASSWORD (required in production), DATABASE_URL, PORT,
+    NODE_ENV, CORS_ORIGIN, and optional BGG_USERNAME / BGG_PASSWORD for BGG auto-login at startup
 
   Backend conventions:
   - Routes in src/routes/, external integrations in src/services/
@@ -54,7 +55,8 @@ context: |
     login; game details use the geekdo JSON API without login
   - The BGG session is cookie-based and held in backend memory, so it is lost
     on restart
-  - Games added while not logged in have null complexity and bgg_rating
+  - Games added while not logged in have null complexity and bgg_rating until the
+    owner runs "Update game details" (POST /api/games/refresh)
   - BGG may answer 202 while preparing data; the backend retries with backoff
 
 rules:
@@ -67,4 +69,4 @@ rules:
     - Justify any new dependency
     - For schema changes, describe how the existing production table is migrated
   tasks:
-    - Include concrete verification steps, since only the frontend rules have automated tests
+    - Include concrete verification steps, since automated tests cover only a few rules
