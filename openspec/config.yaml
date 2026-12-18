@@ -1,0 +1,63 @@
+schema: spec-driven
+
+# Injected into every artifact OpenSpec asks the AI to write.
+# Keep it accurate: update it when the stack or conventions change.
+context: |
+  Product: BoardVault, a personal, single-user board game collection tracker.
+  Users add games from BoardGameGeek (BGG), browse and filter the collection,
+  and use the Game Night Picker to choose a random game that fits constraints.
+  There are no user accounts, and the API has no authentication of its own.
+
+  Stack:
+  - JavaScript (ES modules) throughout; no TypeScript
+  - frontend/: React 18 + Vite 5, plain CSS
+  - backend/: Node.js + Express 4, PostgreSQL via pg
+  - Separate npm packages with a root package.json for shared scripts
+  - No test framework, linter or CI is configured
+
+  Running and deploying:
+  - `npm run install:all`, then `npm run dev` from the repo root starts both
+    servers: Vite on 5173 (proxies /api) and Express on 3001
+  - Deployed to Railway (railway.toml); in production Express serves
+    frontend/dist from the same origin. Health check: GET /api/health
+  - Env vars: DATABASE_URL, PORT, NODE_ENV, CORS_ORIGIN, and optional
+    BGG_USERNAME / BGG_PASSWORD for BGG auto-login at startup
+
+  Backend conventions:
+  - Routes in src/routes/, external integrations in src/services/
+  - Hand-written SQL with $1-style parameters; no ORM
+  - Schema is created at startup in src/db.js with CREATE TABLE IF NOT EXISTS.
+    There is no migration tool, so changes to existing tables need explicit
+    migration SQL
+  - One table, games; categories and mechanics are JSONB arrays
+  - Game rows from the API use snake_case; BGG search/details results use
+    camelCase
+  - Errors are returned as { error: message }; BGG failures use status 502
+  - Express 4 does not catch rejected async handlers, so handle errors explicitly
+
+  Frontend conventions:
+  - Function components with hooks; state lives in App.jsx, with no router or
+    state library
+  - One .jsx and one matching .css file per component in src/components/
+  - All API calls go through src/api/client.js
+  - Dark theme using the CSS variables in src/index.css
+
+  BGG integration:
+  - Search and stats (rating, complexity) use the BGG XML API2 and need a BGG
+    login; game details use the geekdo JSON API without login
+  - The BGG session is cookie-based and held in backend memory, so it is lost
+    on restart
+  - Games added while not logged in have null complexity and bgg_rating
+  - BGG may answer 202 while preparing data; the backend retries with backoff
+
+rules:
+  proposal:
+    - Include a "Non-goals" section
+    - Keep scope suited to a personal, single-user app
+  specs:
+    - Cover missing BGG data (null fields) and BGG being unavailable or logged out where relevant
+  design:
+    - Justify any new dependency
+    - For schema changes, describe how the existing production table is migrated
+  tasks:
+    - Include concrete verification steps, since there is no automated test suite
