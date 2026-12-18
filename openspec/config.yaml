@@ -43,7 +43,7 @@ context: |
   - Filter, sort, format and pick rules are plain functions in src/lib/games.js
   - All API calls go through src/api/client.js
   - Always-dark "Night" look using the CSS variables in src/index.css: neutral
-    charcoal, Rubik, box art first. Coral is only for picking. Sentence case, no
+    charcoal, Rubik, box art first. The logo's gold is only for picking. Sentence case, no
     emoji icons, no teal and no drawn shelves
 
   BGG integration:

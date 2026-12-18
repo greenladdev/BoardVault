@@ -19,7 +19,7 @@ BoardVault's layout gets in the way of the games. On a phone, the first game app
 - Replace the second confirmation click for removal with an Undo message.
 
 **Look**
-- Replace the purple theme with "Night": neutral charcoal, white text and a single coral accent for picking, set in Rubik.
+- Replace the purple theme with "Night": neutral charcoal, white text and the logo's gold as the single accent, used for picking, set in Rubik.
 - Make every screen work from 360px wide, by keyboard, and with reduced motion.
 
 ## Non-goals

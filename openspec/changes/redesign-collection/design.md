@@ -27,7 +27,8 @@ The agreed reference is the "Night" look in the [interactive mockup](https://cla
 | `--line` | `#4a4a51` | Dividers and quiet borders |
 | `--text` | `#f4f3f1` | Text, selected player count, secondary solid buttons |
 | `--text-muted` | `#b3b1b6` | Supporting text |
-| `--accent` | `#ff8562` | Pick button and result banner only |
+| `--accent` | `#f3b23f` | The logo's gold; pick button and result banner only |
+| `--focus` | `#ffe0a3` | Keyboard focus outline |
 | `--danger` | `#ff9d94` | Removal and errors |
 
 Text on the accent is `#1a1a1c`. Rubik is used throughout at weights 400, 500 and 700. Labels use sentence case and there are no emoji icons. Boxes in a row align along their bottom edges, with nothing drawn beneath them.
