@@ -15,7 +15,7 @@ export default function BGGConnectForm({ onConnected }) {
       await api.bgg.login(username, password);
       onConnected();
     } catch (err) {
-      setError(err.message.split('\n')[0]);
+      setError(err.message);
       setLoading(false);
     }
   }

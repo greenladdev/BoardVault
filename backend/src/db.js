@@ -1,7 +1,5 @@
 import pg from 'pg';
-import dotenv from 'dotenv';
-
-dotenv.config();
+import './config.js';
 
 const { Pool } = pg;
 
@@ -9,6 +7,9 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : undefined,
 });
+
+// Without a listener, a dropped idle connection would end the process.
+pool.on('error', (err) => console.error('Idle database connection dropped:', err.message));
 
 await pool.query(`
   CREATE TABLE IF NOT EXISTS games (

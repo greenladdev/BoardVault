@@ -1,5 +1,7 @@
 import { XMLParser } from 'fast-xml-parser';
-import { isAuthenticated, getCookieJar } from './bggAuth.js';
+import { BggError } from '../lib/errors.js';
+import { clearSession, isAuthenticated, getCookieJar } from './bggAuth.js';
+import { bggFetch } from './bggFetch.js';
 
 const parser = new XMLParser({
   ignoreAttributes: false,
@@ -44,6 +46,19 @@ function toFloat(val) {
   return isNaN(n) ? null : n;
 }
 
+const loginRequired = () =>
+  new BggError('BGG requires authentication — please connect your BGG account', { code: 'BGG_LOGIN_REQUIRED' });
+
+/** Read a response, treating a cut-off or malformed body as a BGG failure. */
+async function read(promise) {
+  try {
+    return await promise;
+  } catch (err) {
+    console.error('BGG response unreadable:', err.name);
+    throw new BggError('BoardGameGeek sent a response that couldn’t be read. Try again later.');
+  }
+}
+
 function authHeaders() {
   const jar = getCookieJar();
   const headers = {
@@ -57,21 +72,24 @@ function authHeaders() {
 
 async function fetchXml(url) {
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    const res = await fetch(url, { headers: authHeaders() });
+    const res = await bggFetch(url, { headers: authHeaders() });
     if (res.status === 202) {
       if (attempt < MAX_RETRIES) { await sleep(RETRY_DELAY_MS * (attempt + 1)); continue; }
-      throw new Error('BGG API still processing — try again in a moment');
+      throw new BggError('BoardGameGeek is still preparing the answer. Try again in a moment.');
     }
-    if (res.status === 401) throw new Error('BGG requires authentication — please connect your BGG account');
-    if (!res.ok) throw new Error(`BGG API error: ${res.status}`);
-    return res.text();
+    if (res.status === 401) {
+      clearSession(); // the BGG session has ended
+      throw loginRequired();
+    }
+    if (!res.ok) throw new BggError(`BoardGameGeek returned an error (${res.status}). Try again later.`);
+    return read(res.text());
   }
 }
 
 // ─── Search via BGG XML API v2 (requires auth) ───────────────────────────────
 
 export async function searchBGG(query) {
-  if (!isAuthenticated()) throw new Error('BGG requires authentication — please connect your BGG account');
+  if (!isAuthenticated()) throw loginRequired();
 
   const url = `${BGG_XML_BASE}/search?query=${encodeURIComponent(query)}&type=boardgame`;
   const xml = await fetchXml(url);
@@ -98,17 +116,18 @@ export async function searchBGG(query) {
 
 export async function getBGGDetails(bggId) {
   const url = `${GEEKDO_BASE}/api/geekitems?objecttype=thing&subtype=boardgame&nosession=1&objectid=${bggId}`;
-  const res = await fetch(url, {
+  const res = await bggFetch(url, {
     headers: {
       'Origin': 'https://boardgamegeek.com',
       'User-Agent': 'BoardVault/1.0 (personal collection app)',
     },
   });
-  if (!res.ok) throw new Error(`geekdo API error: ${res.status}`);
+  if (res.status === 404) throw new BggError('Game not found on BoardGameGeek', { status: 404 });
+  if (!res.ok) throw new BggError(`BoardGameGeek returned an error (${res.status}). Try again later.`);
 
-  const data = await res.json();
+  const data = await read(res.json());
   const item = data?.item;
-  if (!item) throw new Error('Game not found on BoardGameGeek');
+  if (!item) throw new BggError('Game not found on BoardGameGeek', { status: 404 });
 
   const categories = (item.links?.boardgamecategory ?? []).map((l) => l.name).filter(Boolean);
   const mechanics = (item.links?.boardgamemechanic ?? []).map((l) => l.name).filter(Boolean);

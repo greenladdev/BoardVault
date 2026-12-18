@@ -1,0 +1,14 @@
+.login {
+  display: grid;
+  align-content: center;
+  gap: 32px;
+  width: min(360px, calc(100vw - 32px));
+  min-height: 85vh;
+  margin: 0 auto;
+}
+.login h1 img { display: block; max-width: 100%; height: auto; }
+.login form { display: grid; gap: 8px; }
+.login label { font-weight: 500; }
+.login .btn { margin-top: 8px; }
+.login-notice { margin-bottom: 8px; color: var(--text-muted); }
+.login-error { color: var(--danger); }
