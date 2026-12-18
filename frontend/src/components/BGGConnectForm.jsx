@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api/client';
 
-export default function BGGConnectForm({ onConnected }) {
+export default function BGGConnectForm({ intro, submitLabel, onConnected }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -23,8 +23,7 @@ export default function BGGConnectForm({ onConnected }) {
   return (
     <form className="connect" onSubmit={handleSubmit}>
       <p>
-        Log in to BoardGameGeek to search by title. Pasting a game’s link works without it.
-        Your password is sent to BoardGameGeek and isn’t saved.
+        {intro} Your password is sent to BoardGameGeek and isn’t saved.
       </p>
       <label>
         BoardGameGeek username
@@ -36,7 +35,7 @@ export default function BGGConnectForm({ onConnected }) {
       </label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <button type="submit" className="btn btn-solid" disabled={loading}>
-        {loading ? 'Logging in…' : 'Log in and search'}
+        {loading ? 'Logging in…' : submitLabel}
       </button>
     </form>
   );

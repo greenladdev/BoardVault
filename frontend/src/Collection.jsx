@@ -5,6 +5,7 @@ import FilterBar from './components/FilterBar';
 import GameCard from './components/GameCard';
 import GameDetail from './components/GameDetail';
 import AddGameModal from './components/AddGameModal';
+import RefreshLoginModal from './components/RefreshLoginModal';
 import Toasts from './components/Toasts';
 import logo from './assets/logo.svg';
 
@@ -23,6 +24,8 @@ export default function Collection({ onLogout }) {
   const [detail, setDetail] = useState(null); // { game, picked }
   const [showAdd, setShowAdd] = useState(false);
   const [picking, setPicking] = useState(null); // { litId } during the reveal
+  const [refreshing, setRefreshing] = useState(false);
+  const [askRefreshLogin, setAskRefreshLogin] = useState(false);
   const [toasts, setToasts] = useState([]);
   const pendingRemoval = useRef(null); // { game, timer, toastId }
 
@@ -130,6 +133,28 @@ export default function Collection({ onLogout }) {
     setShowAdd(false);
     const hidden = filterGames([game], filters).length === 0;
     showToast(`${game.title} added${hidden ? ', but your filters are hiding it' : ''}`);
+  }
+
+  // ── Updating details ───────────────────────────────────────────────────────
+
+  async function refreshDetails(justLoggedIn = false) {
+    if (refreshing) return;
+    setAskRefreshLogin(false);
+    setRefreshing(true);
+    try {
+      const { total, games: updated } = await api.games.refresh();
+      const byId = new Map(updated.map((g) => [g.id, g]));
+      setGames((prev) => prev.map((g) => ({ ...g, ...byId.get(g.id) })));
+      if (!updated.length) showToast('BoardGameGeek had no complexity or ratings for your games');
+      else if (updated.length === total) showToast(`Details updated for ${total === 1 ? 'your game' : `all ${total} games`}`);
+      else showToast(`Details updated for ${updated.length} of ${total} games. BoardGameGeek had none for the rest.`);
+    } catch (err) {
+      if (err.code === 'BGG_LOGIN_REQUIRED' && !justLoggedIn) setAskRefreshLogin(true);
+      else if (err.code === 'BGG_LOGIN_REQUIRED') showToast('BoardGameGeek accepted your login but refused the update. Try again later.');
+      else showToast(`Details weren’t updated. ${err.status ? err.message : 'BoardVault’s server can’t be reached.'}`);
+    } finally {
+      setRefreshing(false);
+    }
   }
 
   // ── Picking ────────────────────────────────────────────────────────────────
@@ -259,6 +284,12 @@ export default function Collection({ onLogout }) {
       </main>
 
       <footer className="page app-footer">
+        {hasGames && (
+          // aria-disabled keeps focus here while it runs
+          <button type="button" className="btn-link" aria-disabled={refreshing} onClick={() => refreshDetails()}>
+            {refreshing ? 'Updating game details…' : 'Update game details'}
+          </button>
+        )}
         {onLogout && <button type="button" className="btn-link" onClick={logOut}>Log out</button>}
       </footer>
 
@@ -272,6 +303,9 @@ export default function Collection({ onLogout }) {
         />
       )}
       {showAdd && <AddGameModal ownedIds={ownedIds} onAdd={addGame} onClose={() => setShowAdd(false)} />}
+      {askRefreshLogin && (
+        <RefreshLoginModal onConnected={() => refreshDetails(true)} onClose={() => setAskRefreshLogin(false)} />
+      )}
       <Toasts toasts={toasts} />
     </>
   );

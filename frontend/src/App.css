@@ -38,7 +38,7 @@
   align-items: start;
 }
 
-.app-footer { padding-block: 40px; }
+.app-footer { display: flex; flex-wrap: wrap; gap: 12px 24px; padding-block: 40px; }
 .app-footer .btn-link { color: var(--text-muted); }
 
 .message { max-width: 520px; padding-block: 56px 80px; }
