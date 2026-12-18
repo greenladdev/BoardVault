@@ -32,7 +32,7 @@ The agreed reference is the "Night" look in the [interactive mockup](https://cla
 
 Text on the accent is `#1a1a1c`. Rubik is used throughout at weights 400, 500 and 700. Labels use sentence case and there are no emoji icons. Boxes in a row align along their bottom edges, with nothing drawn beneath them.
 
-The header keeps the supplied BoardVault logo (`src/assets/logo.svg`, or `logo-mark.svg` on phones).
+The header keeps the supplied BoardVault logo (`src/assets/logo.svg`) at every width. With the view navigation gone, it fits on phones.
 
 ### 2. Self-host Rubik
 Add `@fontsource-variable/rubik`. It is static font files with no runtime code, and it avoids a request to Google on every visit. Loading from Google Fonts needs no package but adds a third party to a private app.
@@ -59,7 +59,8 @@ Existing rows already contain HTML character codes. Decoding in the browser fixe
 | `GameDetail` | New; also used for the pick result |
 | `AddGameModal` | Rewritten around one field |
 | `BGGConnectForm` | Replaces `BGGAuthBanner`, used inside the add dialog |
-| `Toast` | New; confirmation, Undo and errors |
+| `Toasts` | New; confirmation, Undo and errors |
+| `Dialog`, `BoxArt` | New; shared dialog behavior and box art with its placeholder |
 | `GameNightPicker` | Removed |
 
 Dialogs use the native `<dialog>` element for focus handling and Escape.

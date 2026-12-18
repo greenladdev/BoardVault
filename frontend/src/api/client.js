@@ -9,6 +9,7 @@ async function request(path, options = {}) {
   const data = await res.json();
   if (!res.ok) {
     const err = new Error(data.error ?? `Request failed: ${res.status}`);
+    err.status = res.status;
     err.debug = data.debug;
     throw err;
   }
@@ -20,10 +21,6 @@ export const api = {
     list: () => request('/games'),
     add: (bggId) => request('/games', { method: 'POST', body: JSON.stringify({ bggId }) }),
     delete: (id) => request(`/games/${id}`, { method: 'DELETE' }),
-    pick: (params) => {
-      const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== '' && v != null));
-      return request(`/games/pick?${qs}`);
-    },
   },
   bgg: {
     status: () => request('/bgg/status'),

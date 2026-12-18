@@ -5,7 +5,7 @@ schema: spec-driven
 context: |
   Product: BoardVault, a personal, single-user board game collection tracker.
   Users add games from BoardGameGeek (BGG), browse and filter the collection,
-  and use the Game Night Picker to choose a random game that fits constraints.
+  and have the app pick a random game from those showing.
   There are no user accounts, and the API has no authentication of its own.
 
   Stack:
@@ -13,7 +13,8 @@ context: |
   - frontend/: React 18 + Vite 5, plain CSS
   - backend/: Node.js + Express 4, PostgreSQL via pg
   - Separate npm packages with a root package.json for shared scripts
-  - No test framework, linter or CI is configured
+  - `npm test --prefix frontend` runs the filter, sort and pick rules with Node's
+    built-in test runner. There is no other test framework, linter or CI
 
   Running and deploying:
   - `npm run install:all`, then `npm run dev` from the repo root starts both
@@ -38,9 +39,12 @@ context: |
   Frontend conventions:
   - Function components with hooks; state lives in App.jsx, with no router or
     state library
-  - One .jsx and one matching .css file per component in src/components/
+  - Components in src/components/, with a matching .css file where they need styles
+  - Filter, sort, format and pick rules are plain functions in src/lib/games.js
   - All API calls go through src/api/client.js
-  - Dark theme using the CSS variables in src/index.css
+  - Always-dark "Night" look using the CSS variables in src/index.css: neutral
+    charcoal, Rubik, box art first. Coral is only for picking. Sentence case, no
+    emoji icons, no teal and no drawn shelves
 
   BGG integration:
   - Search and stats (rating, complexity) use the BGG XML API2 and need a BGG
@@ -60,4 +64,4 @@ rules:
     - Justify any new dependency
     - For schema changes, describe how the existing production table is migrated
   tasks:
-    - Include concrete verification steps, since there is no automated test suite
+    - Include concrete verification steps, since only the frontend rules have automated tests

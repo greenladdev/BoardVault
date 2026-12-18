@@ -1,177 +1,258 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from './api/client';
+import { EMPTY_FILTERS, categoryCounts, filterGames, pickRandom, sortGames } from './lib/games';
 import FilterBar from './components/FilterBar';
 import GameCard from './components/GameCard';
+import GameDetail from './components/GameDetail';
 import AddGameModal from './components/AddGameModal';
-import GameNightPicker from './components/GameNightPicker';
-import BGGAuthBanner from './components/BGGAuthBanner';
+import Toasts from './components/Toasts';
 import logo from './assets/logo.svg';
-import logoMark from './assets/logo-mark.svg';
 import './App.css';
 
-const EMPTY_FILTERS = {
-  search: '',
-  players: '',
-  maxPlaytime: '',
-  maxComplexity: '',
-  categories: [],
-};
+const UNDO_MS = 7000;
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+let nextToastId = 1;
 
 export default function App() {
-  const [view, setView] = useState('collection'); // 'collection' | 'picker'
   const [games, setGames] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [showAdd, setShowAdd] = useState(false);
+  const [status, setStatus] = useState('loading'); // 'loading' | 'ready' | 'failed'
+  const [removedIds, setRemovedIds] = useState(() => new Set()); // hidden, but maybe not deleted yet
   const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [bggAuthed, setBggAuthed] = useState(null); // null=checking, true/false
+  const [sort, setSort] = useState('title');
+  const [detail, setDetail] = useState(null); // { game, picked }
+  const [showAdd, setShowAdd] = useState(false);
+  const [picking, setPicking] = useState(null); // { litId } during the reveal
+  const [toasts, setToasts] = useState([]);
+  const pendingRemoval = useRef(null); // { game, timer, toastId }
 
-  useEffect(() => {
-    api.bgg.status().then((s) => setBggAuthed(s.authenticated)).catch(() => setBggAuthed(false));
+  const load = useCallback(() => {
+    setStatus('loading');
     api.games
       .list()
-      .then(setGames)
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .then((list) => { setGames(list); setStatus('ready'); })
+      .catch(() => setStatus('failed'));
   }, []);
+  useEffect(load, [load]);
 
-  const allCategories = useMemo(() => {
-    const set = new Set();
-    games.forEach((g) => (g.categories ?? []).forEach((c) => set.add(c)));
-    return [...set].sort();
-  }, [games]);
+  const collection = useMemo(() => games.filter((g) => !removedIds.has(g.id)), [games, removedIds]);
+  const shown = useMemo(() => sortGames(filterGames(collection, filters), sort), [collection, filters, sort]);
+  const categories = useMemo(() => categoryCounts(collection, filters), [collection, filters]);
+  const ownedIds = useMemo(() => new Set(collection.map((g) => String(g.bgg_id))), [collection]);
+  const filtering = Object.values(filters).some((v) => v.trim());
 
-  const filtered = useMemo(() => {
-    return games.filter((g) => {
-      if (filters.search) {
-        const q = filters.search.toLowerCase();
-        if (!g.title.toLowerCase().includes(q)) return false;
-      }
-      if (filters.players) {
-        const p = parseInt(filters.players, 10);
-        if (!isNaN(p)) {
-          if (g.min_players != null && g.min_players > p) return false;
-          if (g.max_players != null && g.max_players < p) return false;
-        }
-      }
-      if (filters.maxPlaytime) {
-        const t = parseInt(filters.maxPlaytime, 10);
-        if (!isNaN(t) && g.min_playtime != null && g.min_playtime > t) return false;
-      }
-      if (filters.maxComplexity) {
-        const c = parseFloat(filters.maxComplexity);
-        if (!isNaN(c) && g.complexity != null && g.complexity > c) return false;
-      }
-      if (filters.categories?.length) {
-        const gameCats = g.categories ?? [];
-        if (!filters.categories.some((c) => gameCats.includes(c))) return false;
-      }
-      return true;
-    });
-  }, [games, filters]);
+  // ── Messages ───────────────────────────────────────────────────────────────
 
-  function handleAdd(game) {
-    setGames((prev) => [...prev, game].sort((a, b) => a.title.localeCompare(b.title)));
+  function hideToast(id) {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }
 
-  async function handleDelete(id) {
+  function showToast(message, onUndo) {
+    const id = nextToastId++;
+    setToasts((prev) => [...prev, { id, message, onUndo }]);
+    setTimeout(() => hideToast(id), UNDO_MS);
+    return id;
+  }
+
+  // ── Removing ───────────────────────────────────────────────────────────────
+
+  function restore(id) {
+    setRemovedIds((prev) => new Set([...prev].filter((x) => x !== id)));
+  }
+
+  /** Delete the pending game from the server. Until this runs, removal can be undone. */
+  async function commitRemoval() {
+    const pending = pendingRemoval.current;
+    if (!pending) return;
+    pendingRemoval.current = null;
+    clearTimeout(pending.timer);
+    hideToast(pending.toastId);
+    const { game } = pending;
     try {
-      await api.games.delete(id);
-      setGames((prev) => prev.filter((g) => g.id !== id));
+      await api.games.delete(game.id);
     } catch (err) {
-      alert(err.message);
+      if (err.status !== 404) {
+        restore(game.id);
+        showToast(`Couldn’t remove ${game.title}. It’s back in your collection.`);
+        return;
+      }
     }
+    setGames((prev) => prev.filter((g) => g.id !== game.id));
+    restore(game.id);
   }
+
+  function undoRemoval() {
+    const pending = pendingRemoval.current;
+    if (!pending) return;
+    pendingRemoval.current = null;
+    clearTimeout(pending.timer);
+    hideToast(pending.toastId);
+    restore(pending.game.id);
+  }
+
+  function removeGame(game) {
+    commitRemoval();
+    setDetail(null);
+    setRemovedIds((prev) => new Set(prev).add(game.id));
+    pendingRemoval.current = {
+      game,
+      toastId: showToast(`${game.title} removed`, undoRemoval),
+      timer: setTimeout(commitRemoval, UNDO_MS),
+    };
+  }
+
+  // ── Adding ─────────────────────────────────────────────────────────────────
+
+  async function addGame(bggId) {
+    let game = pendingRemoval.current?.game;
+    if (game && String(game.bgg_id) === String(bggId)) {
+      undoRemoval(); // it is still on the server, so adding it again just restores it
+    } else {
+      game = await api.games.add(bggId);
+      setGames((prev) => [...prev, game]);
+    }
+    setShowAdd(false);
+    const hidden = filterGames([game], filters).length === 0;
+    showToast(`${game.title} added${hidden ? ', but your filters are hiding it' : ''}`);
+  }
+
+  // ── Picking ────────────────────────────────────────────────────────────────
+
+  async function pick(excludeId = null) {
+    if (picking) return;
+    const game = pickRandom(shown, excludeId);
+    if (!game) return;
+    setDetail(null);
+
+    if (shown.length > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const card = (g) => document.getElementById(`game-${g.id}`);
+      const target = card(game);
+      const nearby = shown.filter(
+        (g) => g !== game && Math.abs(card(g).offsetTop - target.offsetTop) < window.innerHeight / 2
+      );
+      setPicking({ litId: null });
+      target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      let lit = null;
+      for (let i = 0; i < 9 && nearby.length; i++) {
+        lit = pickRandom(nearby, lit?.id);
+        setPicking({ litId: lit.id });
+        await wait(70 + i * 16);
+      }
+      setPicking({ litId: game.id });
+      await wait(520);
+      setPicking(null);
+    }
+    setDetail({ game, picked: true });
+  }
+
+  let pickLabel = 'Pick for me';
+  if (shown.length === 1) pickLabel = 'Pick this one';
+  else if (filtering && shown.length) pickLabel = `Pick from these ${shown.length}`;
+
+  const total = `${collection.length} ${collection.length === 1 ? 'game' : 'games'}`;
+  const hasGames = status === 'ready' && collection.length > 0;
 
   return (
-    <div className="app">
+    <>
       <header className="app-header">
-        <div className="header-inner">
-          <picture className="logo">
-            <source media="(max-width: 768px)" srcSet={logoMark} width="44" height="44" />
-            <img src={logo} alt="BoardVault" width="190" height="44" />
-          </picture>
-          <nav className="app-nav">
-            <button
-              className={`nav-btn ${view === 'collection' ? 'active' : ''}`}
-              onClick={() => setView('collection')}
-            >
-              Collection
-              {games.length > 0 && (
-                <span className="nav-badge">{games.length}</span>
-              )}
-            </button>
-            <button
-              className={`nav-btn ${view === 'picker' ? 'active' : ''}`}
-              onClick={() => setView('picker')}
-            >
-              Game Night Picker
-            </button>
-          </nav>
-          {view === 'collection' && (
-            <button className="add-btn" onClick={() => setShowAdd(true)}>
-              + Add Game
-            </button>
+        <div className="page">
+          <div className="header-top">
+            <h1><img src={logo} alt="BoardVault" width="190" height="44" /></h1>
+            <button type="button" className="btn btn-outline" onClick={() => setShowAdd(true)}>Add game</button>
+          </div>
+          {hasGames && (
+            <FilterBar filters={filters} onChange={setFilters} categories={categories} inert={!!picking} />
           )}
         </div>
       </header>
 
-      <main className="app-main">
-        {view === 'collection' ? (
-          <div className="collection-layout">
-            <FilterBar
-              filters={filters}
-              onChange={setFilters}
-              allCategories={allCategories}
-            />
-            <div className="collection-content">
-              {loading && (
-                <div className="state-msg">
-                  <div className="spinner-lg" />
-                  <span>Loading your collection…</span>
-                </div>
-              )}
-              {error && <div className="state-msg error">{error}</div>}
-              {bggAuthed === false && (
-                <BGGAuthBanner onAuthenticated={() => setBggAuthed(true)} />
-              )}
-              {!loading && !error && games.length === 0 && (
-                <div className="empty-state">
-                  <div className="empty-icon">📦</div>
-                  <h2>Your vault is empty</h2>
-                  <p>Add your first game to get started.</p>
-                  <button className="add-btn" onClick={() => setShowAdd(true)}>
-                    + Add Game
-                  </button>
-                </div>
-              )}
-              {!loading && !error && games.length > 0 && filtered.length === 0 && (
-                <div className="state-msg muted">
-                  No games match your filters.
-                </div>
-              )}
-              {filtered.length > 0 && (
-                <>
-                  <div className="collection-count">
-                    {filtered.length} of {games.length} game{games.length !== 1 ? 's' : ''}
-                  </div>
-                  <div className="game-grid">
-                    {filtered.map((game) => (
-                      <GameCard key={game.id} game={game} onDelete={handleDelete} />
-                    ))}
-                  </div>
-                </>
-              )}
-            </div>
+      <main className="page">
+        {status === 'loading' && <p className="message" role="status">Loading your collection…</p>}
+
+        {status === 'failed' && (
+          <div className="message" role="alert">
+            <h2>Your collection didn’t load</h2>
+            <p>BoardVault couldn’t reach its server. Your games are still saved.</p>
+            <button type="button" className="btn btn-solid" onClick={load}>Try again</button>
           </div>
-        ) : (
-          <GameNightPicker />
+        )}
+
+        {status === 'ready' && !collection.length && (
+          <div className="message">
+            <h2>Your collection is empty</h2>
+            <p>Add a game by title, or paste its BoardGameGeek link.</p>
+            <button type="button" className="btn btn-solid" onClick={() => setShowAdd(true)}>Add game</button>
+          </div>
+        )}
+
+        {hasGames && (
+          <>
+            <div className="toolbar">
+              <p className="count" role="status">
+                {filtering ? `${shown.length} of ${total} ${shown.length === 1 ? 'fits' : 'fit'}` : total}
+              </p>
+              {filtering && (
+                <button type="button" className="btn-link" disabled={!!picking} onClick={() => setFilters(EMPTY_FILTERS)}>
+                  Clear filters
+                </button>
+              )}
+              <label className="sort">
+                <span>Sort by</span>
+                <select value={sort} disabled={!!picking} onChange={(e) => setSort(e.target.value)}>
+                  <option value="title">Title</option>
+                  <option value="rating">Highest rated</option>
+                  <option value="time">Shortest</option>
+                  <option value="weight">Lightest</option>
+                </select>
+              </label>
+              {/* aria-disabled during the reveal keeps focus here, so closing the result returns to it */}
+              <button
+                type="button"
+                className="btn btn-pick toolbar-pick"
+                disabled={!shown.length}
+                aria-disabled={!!picking}
+                onClick={(e) => {
+                  e.currentTarget.focus(); // Safari doesn't focus clicked buttons
+                  pick();
+                }}
+              >
+                {pickLabel}
+              </button>
+            </div>
+
+            {shown.length > 0 ? (
+              <div className={`game-grid ${picking ? 'picking' : ''}`} inert={picking ? '' : undefined}>
+                {shown.map((game) => (
+                  <GameCard
+                    key={game.id}
+                    game={game}
+                    lit={picking?.litId === game.id}
+                    onOpen={(g) => setDetail({ game: g, picked: false })}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="message">
+                <h2>No games fit these filters</h2>
+                <p>Try more time, a different player count or another category.</p>
+                <button type="button" className="btn btn-solid" onClick={() => setFilters(EMPTY_FILTERS)}>Clear filters</button>
+              </div>
+            )}
+          </>
         )}
       </main>
 
-      {showAdd && (
-        <AddGameModal onAdd={handleAdd} onClose={() => setShowAdd(false)} />
+      {detail && (
+        <GameDetail
+          game={detail.game}
+          picked={detail.picked}
+          onPickAgain={shown.length > 1 ? () => pick(detail.game.id) : null}
+          onRemove={removeGame}
+          onClose={() => setDetail(null)}
+        />
       )}
-    </div>
+      {showAdd && <AddGameModal ownedIds={ownedIds} onAdd={addGame} onClose={() => setShowAdd(false)} />}
+      <Toasts toasts={toasts} />
+    </>
   );
 }
